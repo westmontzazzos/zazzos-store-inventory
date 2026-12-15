@@ -812,7 +812,101 @@ const DATA = {
 }
 };
 let VENDORS = null;
-const APP_VERSION = '20.2';
+const APP_VERSION = '20.3';
+/* ===== Printing: home-screen app on iOS blocks window.print(); use PDF + share sheet there ===== */
+function zazIsStandalone(){
+  try{ return window.navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; }
+}
+function zazLoadScript(src){
+  return new Promise(function(res,rej){
+    if(document.querySelector('script[data-zl="'+src+'"]')) return res();
+    var s=document.createElement('script'); s.src=src; s.setAttribute('data-zl',src);
+    s.onload=res; s.onerror=function(){ rej(new Error('load '+src)); };
+    document.head.appendChild(s);
+  });
+}
+function zazPrint(){
+  if(!zazIsStandalone()){ window.print(); return; }
+  zazShowPrintPreview();
+}
+function zazCloseOverlay(){
+  var o=document.getElementById('zazPrintOv'); if(o) o.remove();
+  var h=document.getElementById('zazPrintHold'); if(h) h.remove();
+}
+var _zazPdfBlob=null;
+function zazShowPrintPreview(){
+  zazCloseOverlay(); _zazPdfBlob=null;
+  var html=document.getElementById('print-area').innerHTML;
+  var W=980;
+  var ov=document.createElement('div'); ov.id='zazPrintOv';
+  ov.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#E5E5E5;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;';
+  ov.innerHTML='<div style="display:flex;gap:10px;align-items:center;padding:10px 12px;background:#1A1A2E;">'
+    +'<button id="zazPrintBack" style="background:#444;color:#fff;border:0;border-radius:8px;padding:12px 16px;font-size:15px;font-weight:700;">Back</button>'
+    +'<button id="zazPrintGo" disabled style="flex:1;background:#999;color:#fff;border:0;border-radius:8px;padding:12px 16px;font-size:16px;font-weight:700;">Preparing PDF…</button></div>'
+    +'<div style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px;"><div id="zazPrintPrev" style="background:#fff;width:'+W+'px;padding:0;">'+html+'</div></div>';
+  document.body.appendChild(ov);
+  var prev=document.getElementById('zazPrintPrev');
+  prev.style.zoom=Math.min(1,(window.innerWidth-16)/W);
+  document.getElementById('zazPrintBack').onclick=zazCloseOverlay;
+  var go=document.getElementById('zazPrintGo');
+  // Off-screen copy at full size for the PDF (the preview is zoomed to fit the phone)
+  var hold=document.createElement('div'); hold.id='zazPrintHold';
+  hold.style.cssText='position:absolute;left:-20000px;top:0;width:'+W+'px;background:#fff;';
+  hold.innerHTML=html; document.body.appendChild(hold);
+  Promise.all([zazLoadScript('vendor/html2canvas.min.js'),zazLoadScript('vendor/jspdf.umd.min.js')])
+    .then(function(){ return zazBuildPdf(hold,W); })
+    .then(function(blob){
+      _zazPdfBlob=blob;
+      go.disabled=false; go.style.background='#C8102E'; go.textContent='Print / Share';
+      go.onclick=zazSharePdf;
+    })
+    .catch(function(e){
+      go.textContent='Could not build PDF — tap to retry'; go.style.background='#C8102E'; go.disabled=false;
+      go.onclick=function(){ zazShowPrintPreview(); };
+      console.error(e);
+    });
+}
+function zazBuildPdf(hold,W){
+  return window.html2canvas(hold,{scale:2,backgroundColor:'#ffffff',useCORS:true,width:W,windowWidth:W}).then(function(canvas){
+    var jsPDF=window.jspdf.jsPDF;
+    var pdf=new jsPDF({orientation:'landscape',unit:'pt',format:'letter'});
+    var mg=28.8, cw=792-2*mg, ch=612-2*mg;
+    var pagePx=W*(ch/cw), scale=canvas.width/W;
+    var total=hold.scrollHeight, top0=hold.getBoundingClientRect().top;
+    // candidate break points: bottoms of table rows and of top-level blocks
+    var cands=[];
+    hold.querySelectorAll('tr').forEach(function(r){ cands.push(r.getBoundingClientRect().bottom-top0); });
+    Array.prototype.forEach.call(hold.children,function(c){ cands.push(c.getBoundingClientRect().bottom-top0); });
+    cands.sort(function(a,b){return a-b;});
+    var start=0, first=true;
+    while(start<total-1){
+      var end=start+pagePx;
+      if(end<total){
+        var best=0; for(var i=0;i<cands.length;i++){ if(cands[i]>start+60 && cands[i]<=end) best=cands[i]; }
+        if(best) end=best;
+      } else end=total;
+      var sh=Math.max(1,Math.round((end-start)*scale));
+      var pc=document.createElement('canvas'); pc.width=canvas.width; pc.height=sh;
+      var cx=pc.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,pc.width,sh);
+      cx.drawImage(canvas,0,Math.round(start*scale),canvas.width,sh,0,0,canvas.width,sh);
+      if(!first) pdf.addPage();
+      pdf.addImage(pc.toDataURL('image/jpeg',0.92),'JPEG',mg,mg,cw,cw*(sh/canvas.width));
+      first=false; start=end;
+    }
+    return pdf.output('blob');
+  });
+}
+function zazSharePdf(){
+  if(!_zazPdfBlob) return;
+  var d=new Date(), name='Zazzos-Print-'+(d.getMonth()+1)+'-'+d.getDate()+'-'+d.getFullYear()+'.pdf';
+  var file=new File([_zazPdfBlob],name,{type:'application/pdf'});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:name}).catch(function(){});
+  } else {
+    window.location.href=URL.createObjectURL(_zazPdfBlob);
+  }
+}
+
 let currentLoc = null;
 
 const SEQ = () => false;
@@ -1765,7 +1859,7 @@ async function printWeeklyBlankSheet(vk){
       </table>
     </div>`;
   setTimeout(()=>{
-    window.print();
+    zazPrint();
     setTimeout(()=>{ if(landscapeStyle) landscapeStyle.textContent = ''; }, 500);
   }, 150);
 }
@@ -1819,7 +1913,7 @@ function printWmBreadOrder(){
       </table>
     </div>`;
   logOrderToCloud(vk, 'orderonly');
-  setTimeout(()=>{ window.print(); }, 150);
+  setTimeout(()=>{ zazPrint(); }, 150);
 }
 
 function showWmReviewScreen(){
@@ -2039,7 +2133,7 @@ function printDarienBreadOrder(vk, mode){
       </tbody></table>
     </div>`;
   logOrderToCloud(vk, 'orderonly');
-  setTimeout(()=>{ window.print(); }, 150);
+  setTimeout(()=>{ zazPrint(); }, 150);
 }
 
 function printColgroup(isDarienSheet){
@@ -3354,7 +3448,7 @@ function printWeeklyBreadSummary(week, byDay){
       </div>
       ${buildWeeklyBreadTable(week, byDay)}
     </div>`;
-  window.print();
+  zazPrint();
 }
 
 async function showPrintTodayScreen(){
@@ -5205,7 +5299,7 @@ function printHistoricalOrder(b){
           </tbody>
         </table>
       </div>`;
-    setTimeout(()=>{ window.print(); }, 150);
+    setTimeout(()=>{ zazPrint(); }, 150);
     return;
   }
 
@@ -5233,7 +5327,7 @@ function printHistoricalOrder(b){
           ${body || '<tr><td colspan="2" style="padding:10px;color:#777;">Nothing to order.</td></tr>'}
         </tbody></table>
       </div>`;
-    setTimeout(()=>{ window.print(); }, 150);
+    setTimeout(()=>{ zazPrint(); }, 150);
     return;
   }
 
@@ -5363,7 +5457,7 @@ function printHistoricalOrder(b){
       </table>
       ${alertHTML}
     </div>`;
-  window.print();
+  zazPrint();
 }
 
 function doPrint(vk, mode){
@@ -5539,7 +5633,7 @@ function doPrint(vk, mode){
     </div>`;
   if(mode!=='blank'){ try{ sessionStorage.removeItem('zaz_corrections_'+vk); }catch(e){} }
   logOrderToCloud(vk, mode);
-  setTimeout(()=>{ window.print(); }, 150);
+  setTimeout(()=>{ zazPrint(); }, 150);
 }
 
 // 7-tap the trailing "s" in Zazzo's (any screen) = hidden dashboard
