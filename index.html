@@ -812,7 +812,7 @@ const DATA = {
 }
 };
 let VENDORS = null;
-const APP_VERSION = '20.3';
+const APP_VERSION = '20.4';
 /* ===== Printing: home-screen app on iOS blocks window.print(); use PDF + share sheet there ===== */
 function zazIsStandalone(){
   try{ return window.navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; }
@@ -2137,9 +2137,8 @@ function printDarienBreadOrder(vk, mode){
 }
 
 function printColgroup(isDarienSheet){
-  return isDarienSheet
-    ? '<colgroup><col style="width:38%"><col style="width:16%"><col style="width:16%"><col style="width:15%"><col style="width:15%"></colgroup>'
-    : '<colgroup><col style="width:55%"><col style="width:25%"><col style="width:20%"></colgroup>';
+  // Item, Item #, Par, Order (same for both stores)
+  return '<colgroup><col style="width:46%"><col style="width:22%"><col style="width:16%"><col style="width:16%"></colgroup>';
 }
 
 function darienAutoOrder(item, parField, ohValue){
@@ -5370,25 +5369,15 @@ function printHistoricalOrder(b){
   });
 
   function buildSectionRows(loc, items){
-    const colspan = isDarien ? 5 : 3;
-    let rows = `<tr><td colspan="${colspan}" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">${loc}</td></tr>`;
+    let rows = `<tr><td colspan="4" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">${loc}</td></tr>`;
     items.forEach(i=>{
-      if(isDarien){
-        const oh = i.onHand!==null && i.onHand!==undefined ? i.onHand : '—';
-        rows += `<tr>
+      const par = isDarien ? (i.par!==undefined?i.par:'—') : findPar(String(i.item).replace('[ADD-ON] ',''));
+      rows += `<tr>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;font-family:'Inter',system-ui,sans-serif;">${i.item}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;font-family:'Inter',system-ui,sans-serif;">${i.num||'—'}</td>
-          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;text-align:center;font-family:'Inter',system-ui,sans-serif;">${i.par}</td>
-          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-family:'Inter',system-ui,sans-serif;">${oh}</td>
+          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;text-align:center;font-family:'Inter',system-ui,sans-serif;">${par}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-weight:700;color:#C8102E;font-family:'Inter',system-ui,sans-serif;">${i.qty}</td>
         </tr>`;
-      } else {
-        rows += `<tr>
-          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;font-family:'Inter',system-ui,sans-serif;">${i.item}</td>
-          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;font-family:'Inter',system-ui,sans-serif;">${i.num||'—'}</td>
-          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-weight:700;color:#C8102E;font-family:'Inter',system-ui,sans-serif;">${i.qty}</td>
-        </tr>`;
-      }
     });
     return rows;
   }
@@ -5477,7 +5466,7 @@ function doPrint(vk, mode){
         });
         if(items.length===0) return; // skip empty locations entirely
       }
-      tableRows+=`<tr><td colspan="5" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">${loc}</td></tr>`;
+      tableRows+=`<tr><td colspan="4" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">${loc}</td></tr>`;
       items.forEach(item=>{
         const oh=mode==='blank'?'':getC(vk,item,'oh');
         const or=mode==='blank'?'':getC(vk,item,'order');
@@ -5486,7 +5475,6 @@ function doPrint(vk, mode){
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;font-family:'Inter',system-ui,sans-serif;">${item.item}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;font-family:'Inter',system-ui,sans-serif;">${item.num}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;text-align:center;font-family:'Inter',system-ui,sans-serif;">${printPar}</td>
-          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-family:'Inter',system-ui,sans-serif;">${oh}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-weight:${or?'700':'400'};color:${or?'#C8102E':'#111'};font-family:'Inter',system-ui,sans-serif;">${or}</td>
         </tr>`;
       });
@@ -5502,13 +5490,14 @@ function doPrint(vk, mode){
         });
         if(items.length===0) return; // skip empty locations entirely
       }
-      tableRows+=`<tr style="page-break-after:avoid;page-break-inside:avoid;"><td colspan="3" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">${loc}</td></tr>`;
+      tableRows+=`<tr style="page-break-after:avoid;page-break-inside:avoid;"><td colspan="4" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">${loc}</td></tr>`;
       items.forEach(item=>{
         const oh=mode==='blank'?'':getC(vk,item,'oh');
         const or=mode==='blank'?'':getC(vk,item,'order');
         tableRows+=`<tr>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;font-family:'Inter',system-ui,sans-serif;">${item.item}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;font-family:'Inter',system-ui,sans-serif;">${item.num}</td>
+          <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;text-align:center;font-family:'Inter',system-ui,sans-serif;">${(vk.startsWith('bread') && item[breadParFieldFor(vk)]!==undefined) ? item[breadParFieldFor(vk)] : item.par}</td>
           <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-weight:${or?'700':'400'};color:${or?'#C8102E':'#111'};font-family:'Inter',system-ui,sans-serif;">${or}</td>
         </tr>`;
       });
@@ -5518,13 +5507,12 @@ function doPrint(vk, mode){
   if(currentLoc==='darien'){
   // Add-ons section on print
   if(mode!=='blank' && addons[vk] && addons[vk].length>0){
-    tableRows+=`<tr><td colspan="5" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">ADD-ONS</td></tr>`;
+    tableRows+=`<tr><td colspan="4" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">ADD-ONS</td></tr>`;
     addons[vk].forEach(a=>{
       tableRows+=`<tr>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;font-family:'Inter',system-ui,sans-serif;">${a.name}</td>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;font-family:'Inter',system-ui,sans-serif;">—</td>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;text-align:center;font-family:'Inter',system-ui,sans-serif;">—</td>
-        <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;"></td>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-weight:700;color:#C8102E;font-family:'Inter',system-ui,sans-serif;">${a.qty}</td>
       </tr>`;
     });
@@ -5532,11 +5520,12 @@ function doPrint(vk, mode){
   } else {
   // Add-ons section on print
   if(mode!=='blank' && addons[vk] && addons[vk].length>0){
-    tableRows+=`<tr><td colspan="3" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">ADD-ONS</td></tr>`;
+    tableRows+=`<tr><td colspan="4" style="background:#1A1A2E;color:#fff;font-weight:700;padding:4px 8px;font-size:9px;text-transform:uppercase;letter-spacing:0.08em;border-top:2px solid #000;border-bottom:2px solid #000;">ADD-ONS</td></tr>`;
     addons[vk].forEach(a=>{
       tableRows+=`<tr>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;font-family:'Inter',system-ui,sans-serif;">${a.name}</td>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;font-family:'Inter',system-ui,sans-serif;">—</td>
+        <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;color:#555;text-align:center;font-family:'Inter',system-ui,sans-serif;">—</td>
         <td style="padding:3px 8px;border:1px solid #DDD;font-size:9px;text-align:center;font-weight:700;color:#C8102E;font-family:'Inter',system-ui,sans-serif;">${a.qty}</td>
       </tr>`;
     });
