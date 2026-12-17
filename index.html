@@ -812,7 +812,7 @@ const DATA = {
 }
 };
 let VENDORS = null;
-const APP_VERSION = '20.8';
+const APP_VERSION = '20.9';
 /* ===== Printing: home-screen app on iOS blocks window.print(); use PDF + share sheet there ===== */
 function zazIsStandalone(){
   try{ return window.navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; }
@@ -837,7 +837,7 @@ var _zazPdfBlob=null;
 function zazShowPrintPreview(){
   zazCloseOverlay(); _zazPdfBlob=null;
   var html=document.getElementById('print-area').innerHTML;
-  var W=980;
+  var W=720;
   var ov=document.createElement('div'); ov.id='zazPrintOv';
   ov.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#E5E5E5;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;';
   ov.innerHTML='<div style="display:flex;gap:10px;align-items:center;padding:10px 12px;background:#1A1A2E;">'
@@ -869,8 +869,8 @@ function zazShowPrintPreview(){
 function zazBuildPdf(hold,W){
   return window.html2canvas(hold,{scale:2,backgroundColor:'#ffffff',useCORS:true,width:W,windowWidth:W}).then(function(canvas){
     var jsPDF=window.jspdf.jsPDF;
-    var pdf=new jsPDF({orientation:'landscape',unit:'pt',format:'letter'});
-    var mg=28.8, cw=792-2*mg, ch=612-2*mg;
+    var pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'letter'});
+    var mg=28.8, cw=612-2*mg, ch=792-2*mg;
     var pagePx=W*(ch/cw), scale=canvas.width/W;
     var total=hold.scrollHeight, top0=hold.getBoundingClientRect().top;
     // candidate break points: bottoms of table rows and of top-level blocks
