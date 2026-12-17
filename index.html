@@ -812,7 +812,7 @@ const DATA = {
 }
 };
 let VENDORS = null;
-const APP_VERSION = '20.5';
+const APP_VERSION = '20.6';
 /* ===== Printing: home-screen app on iOS blocks window.print(); use PDF + share sheet there ===== */
 function zazIsStandalone(){
   try{ return window.navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; }
@@ -1104,7 +1104,8 @@ function showLogin(){
     if(_oh>=6){ _oh=0; showOrderHistory(); }
   });
 
-  document.getElementById('bSwitchLoc')?.addEventListener('click',()=>{ currentLoc=null; VENDORS=null; showLogin(); });
+  (function(){ var sb=document.getElementById('bSwitchLoc'); if(sb && window.__ZP_EMBED) sb.textContent='\u2039 Back'; })();
+  document.getElementById('bSwitchLoc')?.addEventListener('click',()=>{ if(window.__ZP_EMBED){ try{ parent.postMessage({zpExit:1},'*'); }catch(e){} return; } currentLoc=null; VENDORS=null; showLogin(); });
   document.getElementById('bAddonLogBtn')?.addEventListener('click',()=>{ showAddonLog(); });
   document.getElementById('bFlagIssueBtn')?.addEventListener('click',()=>{ showIssueNote(); });
   document.getElementById('bPrintTodayBtn')?.addEventListener('click',()=>{ showPrintTodayScreen(); });
@@ -5645,6 +5646,8 @@ document.addEventListener('click', e=>{
 
 // ─── BOOT ────────────────────────────────────────────────────────────────────
 repairCompletionDates();
+// Opened from inside the Darien app (?app=darien&user=NAME): go straight to Darien, no location pick, no lock.
+(function(){ try{ var q=new URLSearchParams(location.search); if(q.get('app')==='darien'){ window.__ZP_EMBED=true; initLocation('darien'); var u=(q.get('user')||'').trim(); if(u && !getStoredUser('darien')) saveStoredUser('darien', u==='Dom'?'Dominic':u); } }catch(e){} })();
 showLogin();
 </script>
 </body>
