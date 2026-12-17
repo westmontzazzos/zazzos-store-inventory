@@ -812,7 +812,7 @@ const DATA = {
 }
 };
 let VENDORS = null;
-const APP_VERSION = '20.6';
+const APP_VERSION = '20.8';
 /* ===== Printing: home-screen app on iOS blocks window.print(); use PDF + share sheet there ===== */
 function zazIsStandalone(){
   try{ return window.navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; }
@@ -931,8 +931,9 @@ let completed = {}; // completed[vk] = ISO date string of completion, cleared at
 let reviewMode = false; // true = view-only, no edits allowed
 
 function STATE_KEY(){ return 'zaz_state_'+currentLoc; }
+var _zazSavedAt = 0;
 function saveState(){
-  try{ localStorage.setItem(STATE_KEY(), JSON.stringify({counts, addons, sess, completed})); }catch(e){}
+  try{ localStorage.setItem(STATE_KEY(), JSON.stringify({counts, addons, sess, completed, savedAt: Date.now()})); }catch(e){}
 }
 function loadState(){
   try{
@@ -942,6 +943,7 @@ function loadState(){
     if(s.addons) Object.keys(s.addons).forEach(k=>{ addons[k]=s.addons[k]||[]; });
     if(s.sess) Object.assign(sess, s.sess);
     if(s.completed) Object.assign(completed, s.completed);
+    _zazSavedAt = s.savedAt || 0;
     applyDailyRollover();
   }catch(e){}
 }
@@ -956,6 +958,12 @@ function applyDailyRollover(){
     todayRolloverPoint.setHours(20,0,0,0); // 8:00 PM
     // The rollover "date" is the date of the most recent 8pm threshold that has passed
     const thresholdDate = (now >= todayRolloverPoint) ? now.toDateString() : new Date(now.getTime()-86400000).toDateString();
+    // First time on this phone there is no rollover mark yet. That must NOT wipe an order that was saved
+    // today and not finished: just set the mark. (It used to wipe it, which erased unfinished orders on reopen.)
+    if(!lastRollover && _zazSavedAt && _zazSavedAt >= (now>=todayRolloverPoint ? todayRolloverPoint.getTime() : todayRolloverPoint.getTime()-86400000)){
+      localStorage.setItem(rolloverKey, thresholdDate);
+      return;
+    }
     if(lastRollover !== thresholdDate){
       // Clear EVERY vendor's session data past the rollover point — completed or not.
       // An abandoned, never-completed count from a prior day should never carry over.
@@ -3063,7 +3071,7 @@ async function showOrderHistory(){
               ${historyShownItems(b).map(i=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #F0F0F0;"><span>${i.item}</span><strong style="color:#C8102E;">×${i.qty}</strong></div>`).join('')}
             </div>`,
             [
-              {l:'🖨 Print', c:'B-outline', fn:()=>{ closeModal(); printHistoricalOrder(b); }},
+              {l:'🖨 Print', c:'B-outline', fn:()=>{ closeModal(); printStoredChoice([b]); }},
               {l:'Close', c:'B-red', fn:closeModal}
             ]
           );
@@ -3507,12 +3515,12 @@ function showPrintTodayResults(rows){
 
   document.querySelectorAll('[data-printtodayidx]').forEach(btn=>{
     btn.onclick = ()=>{
-      printHistoricalOrder(rows[+btn.dataset.printtodayidx]);
+      printStoredChoice([rows[+btn.dataset.printtodayidx]]);
     };
   });
 
   document.getElementById('bPrintAllToday')?.addEventListener('click', ()=>{
-    rows.forEach(r=>printHistoricalOrder(r));
+    printStoredChoice(rows);
   });
 }
 
@@ -5253,7 +5261,18 @@ function showPrintChoice(vk){
   );
 }
 
-function printHistoricalOrder(b){
+function printStoredChoice(list){
+  showModal('Print Order',
+    'What do you want to print?',
+    [
+      {l:'Complete Order Guide',c:'B-outline',fn:()=>{ closeModal(); list.forEach(r=>printHistoricalOrder(r,'full')); }},
+      {l:'Ordered Items',c:'B-red',fn:()=>{ closeModal(); list.forEach(r=>printHistoricalOrder(r,'ordered')); }}
+    ]
+  );
+}
+
+function printHistoricalOrder(b, mode){
+  mode = mode || 'ordered';
   const storeLabel = b.store.charAt(0).toUpperCase()+b.store.slice(1);
 
   // Westmont Bread gets its own Standard Order / Additions format
@@ -5334,6 +5353,24 @@ function printHistoricalOrder(b){
 
   const vk = Object.keys(VENDORS).find(k=>VENDORS[k].name===b.vendor) || Object.keys(VENDORS).find(k=>b.vendor.startsWith(VENDORS[k].name));
   const isDarien = b.store==='darien';
+
+  // Ordered items only (default), or the complete order guide with the stored quantities filled in.
+  if(mode==='full' && vk){
+    const stored = b.items.slice();
+    const full = [];
+    VENDORS[vk].items.forEach(def=>{
+      const idx = stored.findIndex(r=>{
+        const m=(r.num||'').match(/\|loc:(.+)$/);
+        return r.item===def.item && (!m || m[1]===def.loc);
+      });
+      const r = idx>=0 ? stored.splice(idx,1)[0] : null;
+      full.push({item:def.item, qty: r ? r.qty : '', onHand: r ? r.onHand : '', num: (def.num||'')+'|loc:'+def.loc});
+    });
+    stored.forEach(r=>{ if(r.item.startsWith('[ADD-ON]')) full.push(r); });
+    b = Object.assign({}, b, {items: full});
+  } else {
+    b = Object.assign({}, b, {items: b.items.filter(i=>Number(i.qty)>0)});
+  }
 
   function findItemDef(itemName, knownLoc){
     if(!vk) return null;
@@ -5647,8 +5684,32 @@ document.addEventListener('click', e=>{
 // ─── BOOT ────────────────────────────────────────────────────────────────────
 repairCompletionDates();
 // Opened from inside the Darien app (?app=darien&user=NAME): go straight to Darien, no location pick, no lock.
-(function(){ try{ var q=new URLSearchParams(location.search); if(q.get('app')==='darien'){ window.__ZP_EMBED=true; initLocation('darien'); var u=(q.get('user')||'').trim(); if(u && !getStoredUser('darien')) saveStoredUser('darien', u==='Dom'?'Dominic':u); } }catch(e){} })();
-showLogin();
+// The phone can wipe storage kept inside a frame when the app is closed, so every saved count is also kept by
+// the Darien app (the page around this one) and handed back on the next open.
+(function(){
+  var q; try{ q=new URLSearchParams(location.search); }catch(e){ q=null; }
+  if(!q || q.get('app')!=='darien' || window.parent===window){ showLogin(); return; }
+  window.__ZP_EMBED=true;
+  var mirror={}, started=false;
+  var _set=Storage.prototype.setItem, _rem=Storage.prototype.removeItem;
+  function push(){ try{ parent.postMessage({zpInvMirror:mirror},'*'); }catch(e){} }
+  Storage.prototype.setItem=function(k,v){ _set.apply(this,arguments); try{ if(this===window.localStorage && /^zaz_/.test(k)){ mirror[k]=String(v); push(); } }catch(e){} };
+  Storage.prototype.removeItem=function(k){ _rem.apply(this,arguments); try{ if(this===window.localStorage && /^zaz_/.test(k)){ delete mirror[k]; push(); } }catch(e){} };
+  function start(saved){
+    if(started) return; started=true;
+    try{
+      saved=saved||{};
+      Object.keys(saved).forEach(function(k){ if(/^zaz_/.test(k)){ _set.call(localStorage,k,saved[k]); mirror[k]=saved[k]; } });
+      for(var n=0;n<localStorage.length;n++){ var k2=localStorage.key(n); if(/^zaz_/.test(k2) && mirror[k2]===undefined) mirror[k2]=localStorage.getItem(k2); }
+      push();
+    }catch(e){}
+    try{ initLocation('darien'); var u=(q.get('user')||'').trim(); if(u && !getStoredUser('darien')) saveStoredUser('darien', u==='Dom'?'Dominic':u); }catch(e){}
+    showLogin();
+  }
+  window.addEventListener('message',function(e){ if(e.source===parent && e.data && e.data.zpInvState) start(e.data.zpInvState); });
+  try{ parent.postMessage({zpInvGet:1},'*'); }catch(e){}
+  setTimeout(function(){ start(null); },1200);
+})();
 </script>
 </body>
 </html>
