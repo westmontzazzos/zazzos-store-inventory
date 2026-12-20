@@ -812,7 +812,7 @@ const DATA = {
 }
 };
 let VENDORS = null;
-const APP_VERSION = '20.9';
+const APP_VERSION = '21.0';
 /* ===== Printing: home-screen app on iOS blocks window.print(); use PDF + share sheet there ===== */
 function zazIsStandalone(){
   try{ return window.navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; }
@@ -5663,7 +5663,7 @@ function doPrint(vk, mode){
       <table style="width:100%;border-collapse:collapse;font-size:9px;table-layout:fixed;">${printColgroup(currentLoc==='darien')}<tbody>${tableRows}</tbody></table>
       ${mode==='blank' ? '' : `<div style="margin-top:8px;font-size:9px;font-weight:700;text-align:center;color:#555;">— END OF ORDER · ${checkLine} · v${APP_VERSION} —</div>`}
       ${alertHTML}
-      ${corrHTML}
+      
     </div>`;
   if(mode!=='blank'){ try{ sessionStorage.removeItem('zaz_corrections_'+vk); }catch(e){} }
   logOrderToCloud(vk, mode);
